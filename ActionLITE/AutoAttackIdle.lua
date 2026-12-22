@@ -46,11 +46,24 @@ local AUTO_SHOT, SHOOT = "Auto Shot", "Shoot"
 local AUTO_SHOT_ICON = 132317
 local repeating = false
 function A.ShootingOn()
+	-- Une reponse lisible du client fait foi, y compris "false" : avant, un "false"
+	-- lisible retombait sur le drapeau d'evenements, qui pouvait rester bloque a true
+	-- (STOP_AUTOREPEAT_SPELL manque) et afficher l'icone d'attente hors combat.
 	if type(IsAutoRepeatSpell) == "function" then
+		local readable = false
 		for _, spell in ipairs({ AUTO_SHOT, SHOOT, 75, 5019 }) do
 			local ok, active = pcall(IsAutoRepeatSpell, spell)
-			if ok and active ~= nil and not Secret(active) and active then return true end
+			if ok and active ~= nil and not Secret(active) then
+				readable = true
+				if active then return true end
+			end
 		end
+		if readable then repeating = false return false end
+	end
+	-- Repli (rien de lisible) : sans cible hostile vivante, le tir ne peut pas tourner.
+	if repeating then
+		local ok, exists = pcall(UnitExists, "target")
+		if ok and not Secret(exists) and exists ~= true then repeating = false end
 	end
 	return repeating
 end
@@ -89,7 +102,8 @@ if type(baseGlow) == "function" then
 end
 
 local frame = CreateFrame("Frame")
-for _, ev in ipairs({ "PLAYER_ENTER_COMBAT", "PLAYER_LEAVE_COMBAT", "PLAYER_DEAD", "PLAYER_ENTERING_WORLD" }) do
+for _, ev in ipairs({ "PLAYER_ENTER_COMBAT", "PLAYER_LEAVE_COMBAT", "PLAYER_DEAD", "PLAYER_ENTERING_WORLD",
+	"PLAYER_TARGET_CHANGED" }) do
 	pcall(frame.RegisterEvent, frame, ev)
 end
 for _, ev in ipairs({ "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL" }) do
@@ -98,6 +112,8 @@ end
 frame:SetScript("OnEvent", function(_, event)
 	if event == "START_AUTOREPEAT_SPELL" then repeating = true return end
 	if event == "STOP_AUTOREPEAT_SPELL" then repeating = false return end
+	-- changer de cible coupe le tir automatique : ne pas garder un etat perime
+	if event == "PLAYER_TARGET_CHANGED" then repeating = false return end
 	swinging = event == "PLAYER_ENTER_COMBAT"
 	if event == "PLAYER_DEAD" or event == "PLAYER_ENTERING_WORLD" then repeating = false end
 end)
