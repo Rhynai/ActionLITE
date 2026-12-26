@@ -576,13 +576,25 @@ local function ActiveEnemyCount(limit)
         if not SafeValue(unit) or type(unit) ~= "string" then return end
         if Bool((SafeCall(UnitExists, unit))) ~= true or Bool((SafeCall(UnitCanAttack, "player", unit))) ~= true
             or Bool((SafeCall(UnitIsDeadOrGhost, unit))) ~= false then return end
-        if unit ~= "target" and Bool((SafeCall(UnitAffectingCombat, unit))) ~= true then return end
+        -- ajout Hashiru : une cible au repos (mob pas encore engage) ne compte plus,
+        -- la cible comprise. Drapeau de combat cache (donjon) : compte seulement si
+        -- le joueur se bat.
+        local fighting = Bool((SafeCall(UnitAffectingCombat, unit)))
+        if fighting == false then return end
+        if fighting == nil and Bool((SafeCall(UnitAffectingCombat, "player"))) ~= true then return end
         local guid = SafeCall(UnitGUID, unit)
         if not SafeValue(guid) or type(guid) ~= "string" or seen[guid] then return end
         local range
         if unit == "target" then range = SafeCall(AL.InRange, "Auto Shot")
         else range = SafeCall(C_Spell and C_Spell.IsSpellInRange, LearnedID("Auto Shot") or "Auto Shot", unit) end
-        if not SafeValue(range) or (range ~= true and range ~= 1) then return end
+        local near = SafeValue(range) and (range == true or range == 1)
+        -- ajout Hashiru : Auto Shot a une portee minimale ; un mob colle a nous en
+        -- melee comptait zero, donc Explosive Trap ne partait presque jamais en melee.
+        if not near then
+            if unit == "target" then near = InMelee() == true end
+            if not near then near = Bool((SafeCall(CheckInteractDistance, unit, 3))) == true end
+        end
+        if not near then return end
         seen[guid], visible = true, visible + 1
     end
     Count("target")
@@ -791,6 +803,14 @@ tracker:SetScript("OnEvent", function(_, event, unit)
     end
 end)
 
+-- ajout Hashiru : sorts de zone seulement sur une cible vivante et engagee. Juste
+-- apres un kill on reste "en combat" quelques secondes : le cadavre qu'on loote ou
+-- un mob au repos ne doivent plus declencher Volley ni Explosive Trap.
+local function TargetEngaged()
+    if Bool((SafeCall(UnitIsDeadOrGhost, "target"))) ~= false then return false end
+    return Bool((SafeCall(UnitAffectingCombat, "target"))) ~= false
+end
+
 function M.NextSpell(s, inCombat, hostile)
     if not inCombat then curveFailures, manaMaximumCache = {}, nil end
     lastRotation = { at = GetTime(), actions = {} }
@@ -830,7 +850,7 @@ function M.NextSpell(s, inCombat, hostile)
             if UseMelee(s) then
                 -- Pre-launch Bluepost 03NOV2026 Hotfix v1.1.5
                 local minimum = SettingNumber(s, "aoeMinEnemies", 2, 2, 5)
-                local count = s.aoe and ActiveEnemyCount(minimum)
+                local count = s.aoe and TargetEngaged() and ActiveEnemyCount(minimum)
                 if s.explosiveTrap and count and count >= minimum then
                     Offer("Explosive Trap", "close-range area damage")
                 end
@@ -844,9 +864,13 @@ function M.NextSpell(s, inCombat, hostile)
                     end
                 end
                 if s.concussive and TargetTargetsPlayer() then Offer("Concussive Shot", "keep distance") end
-				if s.aoe and s.multiShot ~= false then Offer("Multi-Shot", "AoE selected") end
+				local engaged = TargetEngaged()
+				if s.aoe and engaged and s.multiShot ~= false then Offer("Multi-Shot", "AoE selected") end
                 -- Pre-launch Bluepost 03NOV2026 Hotfix v1.1.5
-				if s.aoe and s.volley and not PlayerMoving() then
+				-- ajout Hashiru : Volley exige aussi le nombre d'ennemis engages du curseur
+				local volleyMin = SettingNumber(s, "aoeMinEnemies", 2, 2, 5)
+				local volleyCount = s.aoe and engaged and s.volley and ActiveEnemyCount(volleyMin)
+				if volleyCount and volleyCount >= volleyMin and not PlayerMoving() then
                     Offer("Volley", "ranged area damage", {
                         ManaGate(manaPercent, SettingNumber(s, "volleyMinMana", 35, 0, 100), false) })
                 end

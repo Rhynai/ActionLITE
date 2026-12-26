@@ -172,9 +172,9 @@ AL.RegisterSimpleClassUI("HUNTER", {
 				{ key = "explosiveTrap", label = "Explosive Trap at close range", spell = "Explosive Trap" },
 				{ key = "volley", label = "Volley at range", spell = "Volley" },
 				{ type = "slider", key = "volleyMinMana", label = "Volley minimum mana", min = 0, max = 100, step = 5, default = 35, suffix = " %" },
-				{ type = "info", text = "Explosive Trap requires AoE On and enough engaged enemies in melee. It shares the same tracked 30-second cooldown with Immolation, Freezing and Frost Trap. Optional Volley is ground-targeted, requires AoE On and a stationary player, and defaults OFF." },
+				{ type = "info", text = "Explosive Trap requires AoE On and enough engaged enemies in melee. It shares the same tracked 30-second cooldown with Immolation, Freezing and Frost Trap. Optional Volley is ground-targeted, requires AoE On, a stationary player and the same engaged-enemy count, and defaults OFF. Neither fires on a dead or idle target." },
 				{ type = "info", text = {
-					en = "AoE On requests ranged Multi-Shot and optional Volley without an enemy-count check. The slider above applies only to nearby Explosive Trap targets.",
+					en = "AoE On requests ranged Multi-Shot on a live, engaged target. Volley and Explosive Trap also need the number of engaged enemies set by the slider above.",
 					fr = "AoE actif propose Multi-Shot et Volley sans compter les ennemis. Le curseur ci-dessus ne concerne que Piege explosif a proximite.",
 					pt = "AoE ativado sugere Multi-Shot e Volley sem contar inimigos. O controle acima vale apenas para Armadilha Explosiva proxima.",
 					es = "AoE activado sugiere Multi-Shot y Volley sin contar enemigos. El control anterior solo afecta a Trampa explosiva cercana.",
