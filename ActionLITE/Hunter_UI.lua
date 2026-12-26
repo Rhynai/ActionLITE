@@ -107,6 +107,8 @@ AL.RegisterSimpleClassUI("HUNTER", {
 			title = { en = "PREPARATION & OPENING", fr = "PREPARATION ET OUVERTURE", pt = "PREPARAÇÃO E ABERTURA", es = "PREPARACIÓN Y APERTURA", de = "VORBEREITUNG & ERÖFFNUNG", zh = "准备与开场" },
 			id="preparation-opening", group="preparation",
 			controls = {
+				{ key = "aspectPack", half = false, label = "Aspect of the Pack out of combat", spell = "Aspect of the Pack",
+					tooltip = { "Aspect of the Pack out of combat", "Suggested while travelling with no hostile target. Once combat starts, Combat Aspect upkeep switches back to Hawk, because Pack dazes you when you are hit." } },
 				{ key = "aspect", half = false, label = { en = "Combat Aspect upkeep", fr = "Maintenir l'Aspect de combat", pt = "Manter Aspecto de combate", es = "Mantener Aspecto de combate", de = "Kampfaspekt halten", zh = "保持战斗守护" }, spell = "Aspect of the Hawk" },
 				-- Pre-launch Bluepost 03NOV2026 Hotfix v1.1.5
 				{ key = "trueshot", label = "Maintain learned Trueshot Aura", spell = "Trueshot Aura" },
@@ -166,7 +168,7 @@ AL.RegisterSimpleClassUI("HUNTER", {
 			controls = {
 				{ key = "aoe", label = { en = "Enable AoE mode", fr = "Activer l'AoE Multi-Shot", pt = "Ativar AoE Multi-Shot", es = "Activar AoE Multi-Shot", de = "Multi-Shot AoE aktivieren", zh = "启用Multi-Shot AoE" }, spell = "Multi-Shot" },
 				{ key = "multiShot", label = "Use Multi-Shot in AoE", spell = "Multi-Shot", half = false },
-				{ type = "slider", key = "aoeMinEnemies", label = { en = "Explosive Trap: nearby enemies", fr = "Piege explosif : ennemis proches", pt = "Armadilha Explosiva: inimigos proximos", es = "Trampa explosiva: enemigos cercanos", de = "Sprengfalle: Gegner in Nahkampfreichweite", zh = "爆炸陷阱：附近敌人数" },
+				{ type = "slider", key = "aoeMinEnemies", label = { en = "AoE: engaged enemies (Volley, Explosive Trap)", fr = "Piege explosif : ennemis proches", pt = "Armadilha Explosiva: inimigos proximos", es = "Trampa explosiva: enemigos cercanos", de = "Sprengfalle: Gegner in Nahkampfreichweite", zh = "爆炸陷阱：附近敌人数" },
 					min = 2, max = 5, step = 1, default = 2, half = true },
 				-- Pre-launch Bluepost 03NOV2026 Hotfix v1.1.5
 				{ key = "explosiveTrap", label = "Explosive Trap at close range", spell = "Explosive Trap" },

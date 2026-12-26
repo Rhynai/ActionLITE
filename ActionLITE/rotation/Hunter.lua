@@ -55,6 +55,7 @@ local A = _G.Action
 local M = {
 	defaults = {
 		aspect = true,
+		aspectPack = true,
 		mark = true,
 		sting = true,
 		scorpid = false,
@@ -100,6 +101,7 @@ M.spells = {
 	{ 19434, "Aimed Shot" },
 	{ 3044, "Arcane Shot" },
 	{ 5118, "Aspect of the Cheetah" },
+	{ 13159, "Aspect of the Pack" },
 	{ 13165, "Aspect of the Hawk" },
 	{ 13163, "Aspect of the Monkey" },
 	{ 20572, "Blood Fury" },
@@ -168,6 +170,7 @@ local MINLEVEL = {
 	["Aimed Shot"] = 20,
 	["Disengage"] = 20,
 	["Aspect of the Cheetah"] = 20,
+	["Aspect of the Pack"] = 30,
 	["Eyes of the Beast"] = 20,
 	["Scorpid Sting"] = 22,
 	["Beast Lore"] = 24,
@@ -408,11 +411,21 @@ end
 
 local function AnyAspectActive()
     return AL.HasBuff("player", "Aspect of the Hawk") or AL.HasBuff("player", "Aspect of the Monkey")
-        or AL.HasBuff("player", "Aspect of the Cheetah")
+        or AL.HasBuff("player", "Aspect of the Cheetah") or AL.HasBuff("player", "Aspect of the Pack")
 end
 
+-- Pack et Cheetah donnent "Hebete" quand on est touche : en combat on repasse en Hawk.
 local function CombatAspectNeeded()
-    return AL.HasBuff("player", "Aspect of the Cheetah") or not AnyAspectActive()
+    return AL.HasBuff("player", "Aspect of the Cheetah") or AL.HasBuff("player", "Aspect of the Pack")
+        or not AnyAspectActive()
+end
+
+-- ajout Hashiru : Aspect of the Pack hors combat, en deplacement sans cible hostile.
+-- Avec un mob cible avant le pull, on ne touche pas a l'aspect (pas de va-et-vient).
+local function TravelAspect(s, hostile)
+    if s.aspectPack == false or hostile then return false end
+    if not Ok("Aspect of the Pack") or AL.HasBuff("player", "Aspect of the Pack") then return false end
+    return Offer("Aspect of the Pack", "out of combat: travel speed")
 end
 
 -- Pre-launch Bluepost 03NOV2026 Hotfix v1.1.5
@@ -559,6 +572,19 @@ local function UseMelee(s)
     return InMelee() and (PreferMelee(s) or not RangedInRange())
 end
 
+-- ajout Hashiru : un mob est "engage" si le jeu dit qu'il se bat. Si ce drapeau est
+-- cache, il faut qu'il soit sur la liste de menace du joueur ou du familier
+-- (UnitThreatSituation reste lisible) : un mob au repos n'y est jamais.
+local function UnitEngaged(unit)
+    local fighting = Bool((SafeCall(UnitAffectingCombat, unit)))
+    if fighting ~= nil then return fighting end
+    for _, who in ipairs({ "player", "pet" }) do
+        local threat = SafeCall(UnitThreatSituation, who, unit)
+        if SafeValue(threat) and type(threat) == "number" then return true end
+    end
+    return false
+end
+
 local function ActiveEnemyCount(limit)
     local count
     if A and A.MultiUnits then
@@ -579,9 +605,7 @@ local function ActiveEnemyCount(limit)
         -- ajout Hashiru : une cible au repos (mob pas encore engage) ne compte plus,
         -- la cible comprise. Drapeau de combat cache (donjon) : compte seulement si
         -- le joueur se bat.
-        local fighting = Bool((SafeCall(UnitAffectingCombat, unit)))
-        if fighting == false then return end
-        if fighting == nil and Bool((SafeCall(UnitAffectingCombat, "player"))) ~= true then return end
+        if not UnitEngaged(unit) then return end
         local guid = SafeCall(UnitGUID, unit)
         if not SafeValue(guid) or type(guid) ~= "string" or seen[guid] then return end
         local range
@@ -808,7 +832,7 @@ end)
 -- un mob au repos ne doivent plus declencher Volley ni Explosive Trap.
 local function TargetEngaged()
     if Bool((SafeCall(UnitIsDeadOrGhost, "target"))) ~= false then return false end
-    return Bool((SafeCall(UnitAffectingCombat, "target"))) ~= false
+    return UnitEngaged("target")
 end
 
 function M.NextSpell(s, inCombat, hostile)
@@ -821,7 +845,7 @@ function M.NextSpell(s, inCombat, hostile)
         AddAction(nil, "Casting")
     elseif not inCombat then
         MaintainTrueshot(s)
-        if s.aspect and not AnyAspectActive() then BestAspect("aspect") end
+        if not TravelAspect(s, hostile) and s.aspect and not AnyAspectActive() then BestAspect("aspect") end
         if s.callpet and GetTime() >= petCallLockUntil then
             if petDead then Offer("Revive Pet", "pet dead")
             elseif petStatus == "MISSING" then Offer("Call Pet", "pet missing") end
@@ -924,7 +948,7 @@ function M.GetUIState()
 end
 
 if AL.selfCastSpells then
-    for _, name in ipairs({ "Aspect of the Hawk", "Aspect of the Monkey", "Aspect of the Cheetah",
+    for _, name in ipairs({ "Aspect of the Hawk", "Aspect of the Monkey", "Aspect of the Cheetah", "Aspect of the Pack",
 	        "Call Pet", "Revive Pet", "Mend Pet", "Rapid Fire", "Blood Fury", "Bestial Wrath", "Trueshot Aura",
         "Explosive Trap" }) do AL.selfCastSpells[name] = true end
 end
@@ -1050,6 +1074,7 @@ local M = {
 		bestialWrath = true, intimidation = false,
 		beastBerserking = true, beastElune = true,
 		aspect = true,
+		aspectPack = true,
 		marksmanship = false,
 		marksmanshipNoPet = true,
 		trueshot = true,
@@ -1127,6 +1152,7 @@ M.spells = {
 	{ 19434, "Aimed Shot" },
 	{ 3044, "Arcane Shot" },
 	{ 5118, "Aspect of the Cheetah" },
+	{ 13159, "Aspect of the Pack" },
 	{ 13165, "Aspect of the Hawk" },
 	{ 13163, "Aspect of the Monkey" },
 	{ 13161, "Aspect of the Beast" },
@@ -1205,6 +1231,7 @@ local MINLEVEL = {
 	["Aimed Shot"] = 20,
 	["Disengage"] = 20,
 	["Aspect of the Cheetah"] = 20,
+	["Aspect of the Pack"] = 30,
 	["Eyes of the Beast"] = 20,
 	["Scorpid Sting"] = 22,
 	["Beast Lore"] = 24,

@@ -1945,7 +1945,7 @@ local BUFF_GROUPS = {
 	{ "Seal of Command", "Seal of Righteousness", "Seal of the Crusader", "Seal of Light", "Seal of Wisdom" },
 	{ "Devotion Aura", "Retribution Aura", "Concentration Aura" },
 	{ "Blessing of Might", "Blessing of Wisdom", "Blessing of Kings", "Greater Blessing of Kings", "Blessing of Protection", "Blessing of Freedom" },
-	{ "Aspect of the Hawk", "Aspect of the Monkey", "Aspect of the Cheetah", "Aspect of the Beast" },
+	{ "Aspect of the Hawk", "Aspect of the Monkey", "Aspect of the Cheetah", "Aspect of the Beast", "Aspect of the Pack" },
 	{ "Frost Armor", "Ice Armor", "Mage Armor" },
 	{ "Demon Skin", "Demon Armor" },
 	-- Pre-launch Bluepost 03NOV2026 Hotfix v1.1.5
@@ -1965,7 +1965,7 @@ local SELF_BUFF_DURATIONS = {
 	["Devotion Aura"] = 3600, ["Retribution Aura"] = 3600, ["Concentration Aura"] = 3600,
 	["Righteous Fury"] = 1800, ["Divine Protection"] = 8, ["Divine Shield"] = 12,
 	["Aspect of the Hawk"] = 3600, ["Aspect of the Monkey"] = 3600, ["Aspect of the Cheetah"] = 3600,
-	["Aspect of the Beast"] = 3600,
+	["Aspect of the Beast"] = 3600, ["Aspect of the Pack"] = 3600,
 	-- Pre-launch Bluepost 03NOV2026 Hotfix v1.1.5
 	["Rapid Fire"] = 15, ["Trueshot Aura"] = 3600, ["Blood Fury"] = 15,
 	["Arcane Intellect"] = 1800, ["Frost Armor"] = 1800, ["Ice Armor"] = 1800, ["Mage Armor"] = 1800,
