@@ -35,6 +35,7 @@ Druid_UI.lua
 ProtocolPixels.lua
 HealingEngine.lua
 Display.lua
+Cast.lua
 CastTrail.lua
 Glow.lua
 Swing.lua

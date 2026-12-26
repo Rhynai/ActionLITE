@@ -2081,13 +2081,24 @@ end
 -- (moins de 10 + 5 par point de Tactical Mastery, perdue au changement de posture) :
 -- Battle Stance -> Charge -> retour en Berserker Stance des le debut du combat.
 local dpsChargeAt = -math.huge
+-- ajout Hashiru : vrai quand c'est NOTRE conseil qui a mis le joueur en Battle Stance
+-- pour la Charge. Si la Charge ne part jamais (trop pres, hors portee, le mob
+-- engage tout seul), on doit quand meme revenir en Berserker Stance en combat.
+local dpsDanceStance = false
 do
 	local f = CreateFrame("Frame")
 	if not pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_SUCCEEDED", "player") then
 		pcall(f.RegisterEvent, f, "UNIT_SPELLCAST_SUCCEEDED")
 	end
+	pcall(f.RegisterEvent, f, "UPDATE_SHAPESHIFT_FORM")
 	local CHARGE_IDS = { [100] = true, [6178] = true, [11578] = true }
-	f:SetScript("OnEvent", function(_, _, unit, _, spellID)
+	f:SetScript("OnEvent", function(_, event, unit, _, spellID)
+		if event == "UPDATE_SHAPESHIFT_FORM" then
+			local stance = PlayerStance()
+			if stance == 1 and AL.lastSuggestion == "Battle Stance" then dpsDanceStance = true
+			elseif type(stance) == "number" and stance ~= 1 then dpsDanceStance = false end
+			return
+		end
 		if unit ~= "player" or not SafeValue(spellID) then return end
 		local name = CHARGE_IDS[spellID] and "Charge" or nil
 		if not name then
@@ -2097,6 +2108,8 @@ do
 			end
 		end
 		if name == "Charge" then dpsChargeAt = GetTime() end
+		if name == "Battle Stance" and AL.lastSuggestion == "Battle Stance" then dpsDanceStance = true end
+		if name == "Berserker Stance" or name == "Defensive Stance" then dpsDanceStance = false end
 	end)
 end
 
@@ -2133,10 +2146,14 @@ local function NextDPS(s, inCombat, hostile)
 
 	if not hostile then return nil, "No target" end
 
-	-- Fury : apres la Charge d'ouverture, revenir en Berserker Stance
-	if FuryStanceDance(s) and PlayerStance() == 1 and GetTime() - dpsChargeAt <= 10
+	-- Fury : apres la Charge d'ouverture, revenir en Berserker Stance. Aussi quand la
+	-- Charge n'est jamais partie : c'est notre conseil qui avait mis Battle Stance.
+	if FuryStanceDance(s) and PlayerStance() == 1
+		and (GetTime() - dpsChargeAt <= 10 or dpsDanceStance)
 		and Ok("Berserker Stance") and AL.SpellUsable("Berserker Stance") then
-		return "Berserker Stance", "Charge opener done: back to Berserker Stance"
+		return "Berserker Stance", GetTime() - dpsChargeAt <= 10
+			and "Charge opener done: back to Berserker Stance"
+			or "Charge didn't happen: back to Berserker Stance"
 	end
 	-- Clear Slam's icon as soon as its cast begins. Leaving it visible during
 	-- the cast invites another press before the success/cooldown event lands.

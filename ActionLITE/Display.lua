@@ -830,8 +830,13 @@ local function UpdateRogueSecretVisual(spell, reason)
 		-- Protected Priest self-heal plans can include Ready/No target bands.
 		-- Keep those bands visually identical to the ordinary Leveling idle state:
 		-- idle artwork on the main icon and no false suggestion on A[3].
+		-- ajout Hashiru : seul Priest marquait ses bandes "Ready"/"No target" comme
+		-- idle. Les autres classes affichaient donc l'icone d'attente (pierre) hors
+		-- combat alors que /al why disait "none (Ready)". Meme regle pour toutes.
+		local idle = decision.idle or (not decision.spell
+			and (decision.reason == "Ready" or decision.reason == "No target"))
 		local texture = decision.spell and (AL.IconFor(decision.spell) or AL.SpellTexture(decision.spell))
-			or decision.idle and idleIcon or "Interface\\Icons\\INV_Stone_WeightStone_07"
+			or idle and idleIcon or "Interface\\Icons\\INV_Stone_WeightStone_07"
 		local r, g, b = 1, 1, 1
 		if decision.spell and not AL.S().norange and AL.InRange(decision.spell) == false then r, g, b = 1, 0.25, 0.25 end
 		SetSharpTexture(main.tex, texture); SetSharpTexture(small.tex, texture)
@@ -841,7 +846,7 @@ local function UpdateRogueSecretVisual(spell, reason)
 		rotation.ApplyVisualRow(main.nodes, decision, values)
 		rotation.ApplyVisualRow(small.nodes, decision, values)
 		main.root:Show()
-		if decision.idle then small.root:Hide() else small.root:Show() end
+		if idle then small.root:Hide() else small.root:Show() end
 	end
 	-- Base and conditional rows share the same masks, so icons, keys and action
 	-- highlights cannot disagree about a higher-priority defensive cooldown.

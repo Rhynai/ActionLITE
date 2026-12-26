@@ -77,6 +77,33 @@ local function BuildRogueUI(page, ui)
 	local levelingCard = ui.Card(stack, "LEVELING ROTATION", "Original class rotation", { id="levelingCard", build="leveling", group="damage" })
 	Check(levelingCard, "leveling", "Leveling Rotation", "Sinister Strike", "Uses the finalized leveling rotation with every learned baseline and talent ability that is supported by the class settings. This is the only damage rotation in this release.", true)
 
+	-- ajout Hashiru : rotation Subtlety de Fear, reactivable a la main (test).
+	local sub = ui.Card(stack, "SUBTLETY (TEST)", "Opt-in Sub rotation", { id="subtletyOptIn", group="damage" })
+	ui.SettingCheck(sub, "subtletyOptIn", {
+		label = "Use Subtlety rotation", icon = SpellIcon("Hemorrhage"), half = false,
+		tooltip = { "Use Subtlety rotation", "Switches from Leveling to Fear's withheld Subtlety rotation: Hemorrhage, Ghostly Strike into Garrote, Rupture, Death Mark, Slice and Dice, Premeditation and Shank at 0-3 points. Untick, or tick Leveling Rotation, to go back." },
+		onChange = function()
+			local profile = ui.Profile()
+			rotation.SetBuild("subtletyOptIn", profile.subtletyOptIn == true, profile)
+			ui.Repaint()
+		end,
+	})
+	ComboSlider(sub, "subtletyDeathMarkCP", "Death Mark combo points", 4,
+		"Minimum combo points for Death Mark. The Forever guide uses 4+.")
+	ComboSlider(sub, "subtletyRuptureCP", "Rupture combo points", 3,
+		"Minimum combo points to apply Rupture when it is missing.")
+	Slider(sub, "subtletyDeathMarkHP", "Death Mark: target above", 0, 100, 50, " % HP",
+		"Death Mark stores damage for six seconds, so skip it on targets about to die.")
+	Slider(sub, "subtletyRuptureHP", "Rupture: target above", 0, 100, 50, " % HP",
+		"Skip Rupture on targets that will die before it ticks out.")
+	Check(sub, "subtletySndLast", "Slice and Dice after bleeds", "Slice and Dice",
+		"On: Slice and Dice only once Rupture and Death Mark are handled (Forever guide). Off: Fear's original order, Slice and Dice first. Untick Slice and Dice in Finishers to drop it entirely.")
+	Check(sub, "subtletyPremeditation", "Premeditation", "Premeditation",
+		"Used in Stealth, and on cooldown in combat when the game confirms it is usable, with 3 or fewer combo points.")
+	Check(sub, "subtletyGhostlyStrike", "Ghostly Strike into Garrote", "Ghostly Strike",
+		"Ghostly Strike on cooldown, followed by Garrote (2 points with Initiative) when the game allows it.")
+	Check(sub, "subtletyHemorrhage", "Hemorrhage builder", "Hemorrhage", "Main combo point builder.")
+
 	local head = ui.Card(stack,
 		Text({ en = "ROGUE - DPS LEVELING", fr = "VOLEUR - PROGRESSION DPS", pt = "LADINO - PROGRESSÃO DPS", es = "PÍCARO - PROGRESIÓN DPS", de = "SCHURKE - DPS-LEVELN", zh = "潜行者 - 输出升级" }),
 		Text({ en = "Level 1-60 - interface " .. UI_VERSION, fr = "Niveaux 1-60 - interface " .. UI_VERSION, pt = "Níveis 1-60 - interface " .. UI_VERSION, es = "Niveles 1-60 - interfaz " .. UI_VERSION, de = "Stufe 1-60 - Interface " .. UI_VERSION, zh = "等级 1-60 - 界面 " .. UI_VERSION }), { id="head", group="status", status=true })
@@ -102,6 +129,13 @@ local function BuildRogueUI(page, ui)
 	Check(opening, "stealth",
 		{ en = "Suggest entering Stealth", fr = "Proposer le passage en Stealth", pt = "Sugerir entrar em Stealth", es = "Sugerir entrar en Stealth", de = "Stealth vorschlagen", zh = "建议进入 Stealth" }, "Stealth",
 		{ en = "Suggest Stealth outside combat when a hostile target is within approximately 10 yards. Manual Stealth is still detected when this option is off." })
+	Check(opening, "pickPocket", "Pick Pocket humanoids first", "Pick Pocket",
+		"Stealthed and out of combat, on a humanoid NPC in range: suggests Pick Pocket once, and only while you stand still (it can't be cast while moving). Works with a macro such as /cast Pick Pocket then /cast Backstab on the next line. Afterwards the normal opener follows.", true)
+	Dropdown(opening, "stealthRangeYards", "Suggest Stealth within", {
+		{ label = "10 yards", value = 10 },
+		{ label = "15 yards", value = 15 },
+		{ label = "20 yards", value = 20 },
+	}, 15)
 	Dropdown(opening, "openerMode",
 		{ en = "Preferred opener", fr = "Ouverture preferee", pt = "Abertura preferida", es = "Apertura preferida", de = "Bevorzugter Eröffner", zh = "首选起手技" }, {
 			{ label = { en = "Automatic", fr = "Automatique", pt = "Automático", es = "Automático", de = "Automatisch", zh = "自动" }, value = "AUTO" },
@@ -166,6 +200,8 @@ local function BuildRogueUI(page, ui)
 	Check(finishers, "snd", "Slice and Dice", "Slice and Dice",
 		{ en = "Only while its player buff is absent. Leveling uses exactly one combo point. Slice and Dice is a player buff, not an enemy debuff." })
 	ui.Help(finishers, "Slice and Dice is used at exactly one combo point and only while its player buff is missing.")
+	Check(finishers, "eviscerateAtCap", "Eviscerate at 5 points", "Eviscerate",
+		"At five combo points, use Eviscerate whatever the target's health, since extra points would be wasted. Below five points, Eviscerate still waits for 50% target health.")
 	Check(finishers, "deathMark", "Death Mark", "Death Mark",
 		"When learned, uses five combo points on rare, elite, rare-elite, or world-boss targets above 50% health so its delayed six-second damage can finish. Other targets keep the normal Eviscerate rules.")
 
@@ -182,7 +218,7 @@ local function BuildRogueUI(page, ui)
 
 
 	ui.Divider(finishers)
-	ui.Help(finishers, "Eviscerate is used at or below 50% target health, with 1+ points on normal targets or five on rare/elite targets. Above 50%, Sinister Strike remains available at five combo points rather than waiting on auto-attack.")
+	ui.Help(finishers, "Eviscerate is used at or below 50% target health, with 1+ points on normal targets or five on rare/elite targets. At five combo points Eviscerate is used at any target health (Eviscerate at 5 points); with that option off, Sinister Strike continues above 50%.")
 	ui.Help(finishers, "Optional Rupture and Expose Armor require Eviscerate to be unavailable or disabled, the selected combo-point minimum, and no active matching debuff.")
 
 	local control = ui.Card(stack,

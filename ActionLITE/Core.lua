@@ -1403,6 +1403,117 @@ function AL.LevelGates(minLevels)
 	return ok, okReady, known
 end
 
+-- ajout Hashiru : distance a une cible par objets "temoins" de portee, comme
+-- LibRangeCheck-3.0 (MIT) et GoodRange. C_Item.IsItemInRange repond pour un objet
+-- qu'on ne possede pas, en donjon aussi. true / false, ou nil si rien n'est lisible.
+-- IDs Classic Era / Forever, repris de LibRangeCheck-3.0.
+local RANGE_ITEMS = {
+	[5] = { 8149, 15826, 16308, 17117 },
+	[10] = { 9606, 9618, 9619, 9620 },
+	[15] = { 4559 },
+	[20] = { 1191, 2012, 4388, 10645 },
+	[25] = { 13289 },
+	[30] = { 835, 1404, 1434, 1444 },
+}
+AL.RANGE_ITEM_YARDS = { 5, 10, 15, 20, 25, 30 }
+local function RangeItemCached(id)
+	if not (C_Item and type(C_Item.IsItemDataCachedByID) == "function") then return true end
+	local ok, cached = pcall(C_Item.IsItemDataCachedByID, id)
+	if ok and not (issecretvalue and issecretvalue(cached)) and cached then return true end
+	if type(C_Item.RequestLoadItemDataByID) == "function" then pcall(C_Item.RequestLoadItemDataByID, id) end
+	return false
+end
+function AL.TargetWithinYards(yards, unit)
+	local ids = RANGE_ITEMS[yards]
+	if not ids then return nil end
+	unit = unit or "target"
+	local reader = (C_Item and C_Item.IsItemInRange) or IsItemInRange
+	if type(reader) ~= "function" then return nil end
+	for _, id in ipairs(ids) do
+		if RangeItemCached(id) then
+			local ok, value = pcall(reader, id, unit)
+			if ok and not (issecretvalue and issecretvalue(value)) then
+				if value == true or value == 1 then return true end
+				if value == false or value == 0 then return false end
+			end
+		end
+	end
+	return nil
+end
+-- prechauffer le cache des objets temoins au chargement
+do
+	local warm = CreateFrame("Frame")
+	warm:RegisterEvent("PLAYER_LOGIN")
+	warm:SetScript("OnEvent", function()
+		for _, ids in pairs(RANGE_ITEMS) do for _, id in ipairs(ids) do RangeItemCached(id) end end
+	end)
+end
+
+-- ajout Hashiru : Pick Pocket avant l'ouverture (macro "/cast Pick Pocket" +
+-- "/cast <ouverture>"). Pick Pocket ne part pas en mouvement : on attend l'arret.
+local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) end
+function AL.PlayerMoving()
+	local ok, speed = pcall(GetUnitSpeed, "player")
+	if ok and not Secret(speed) and type(speed) == "number" then return speed > 0 end
+	if type(IsPlayerMoving) == "function" then
+		local ok2, moving = pcall(IsPlayerMoving)
+		if ok2 and not Secret(moving) and type(moving) == "boolean" then return moving end
+	end
+	return nil
+end
+local pickPocket = { done = false, tries = 0, lockUntil = 0 }
+do
+	local f = CreateFrame("Frame")
+	pcall(f.RegisterEvent, f, "PLAYER_TARGET_CHANGED")
+	pcall(f.RegisterEvent, f, "UI_ERROR_MESSAGE")
+	for _, ev in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED" }) do
+		if not pcall(f.RegisterUnitEvent, f, ev, "player") then pcall(f.RegisterEvent, f, ev) end
+	end
+	local function IsPickPocket(id)
+		if Secret(id) then return false end
+		if id == 921 then return true end
+		local ok, name = pcall(AL.SpellName, id)
+		if not ok or Secret(name) or type(name) ~= "string" then return false end
+		return ((AL.englishNames and AL.englishNames[name]) or name) == "Pick Pocket"
+	end
+	f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
+		if event == "PLAYER_TARGET_CHANGED" then
+			pickPocket.done, pickPocket.tries, pickPocket.lockUntil = false, 0, 0
+		elseif event == "UI_ERROR_MESSAGE" then
+			local msg = a2
+			if not Secret(msg) and type(msg) == "string" and msg:lower():find("pocket") then pickPocket.done = true end
+		elseif a1 == "player" then
+			local id = event == "UNIT_SPELLCAST_SENT" and a4 or a3
+			if not IsPickPocket(id) then return end
+			if event == "UNIT_SPELLCAST_SENT" then
+				pickPocket.tries = pickPocket.tries + 1
+				pickPocket.lockUntil = GetTime() + 1.5
+			elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+				pickPocket.done = true
+			elseif pickPocket.tries >= 2 then
+				pickPocket.done = true
+			end
+		end
+	end)
+end
+-- "Pick Pocket", "hold" (en portee mais en mouvement) ou nil (pas concerne).
+-- A appeler hors combat, en Stealth uniquement.
+function AL.PickPocketStep(profile)
+	if type(profile) ~= "table" or profile.pickPocket == false then return nil end
+	if pickPocket.done or pickPocket.tries >= 2 or GetTime() < pickPocket.lockUntil then return nil end
+	if not (AL.known and AL.known["Pick Pocket"]) or not AL.Allowed("Pick Pocket", profile) then return nil end
+	local okP, isPlayer = pcall(UnitIsPlayer, "target")
+	if not okP or Secret(isPlayer) or isPlayer then return nil end
+	local okT, kind = pcall(UnitCreatureType, "target")
+	if not okT or Secret(kind) or type(kind) ~= "string" then return nil end
+	kind = (AL.englishNames and AL.englishNames[kind]) or kind
+	if kind ~= "Humanoid" then return nil end
+	local okR, inRange = pcall(AL.InRange, "Pick Pocket")
+	if not okR or Secret(inRange) or inRange ~= true then return nil end
+	if AL.PlayerMoving() == true then return "hold" end
+	return "Pick Pocket"
+end
+
 function AL.OkReady(name)
 	return AL.Ok(name) and AL.IsReady(name)
 end

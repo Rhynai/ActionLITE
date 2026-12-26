@@ -53,6 +53,8 @@ local A = _G.Action
 local M = {
 	defaults = {
 		stealth = true,
+		pickPocket = true,
+		eviscerateAtCap = true,
 		openerMode = "BACKSTAB",
 		pvpOpenerMode = "NONE",
 		mainHandPoison = "NONE",
@@ -329,8 +331,18 @@ end
 -- The interact check is approximately ten yards, not melee range. It is only
 -- used outside combat to prepare Stealth; attacks require their own spell range.
 local function WithinStealthRange()
-	local near = SafeCall(CheckInteractDistance, "target", 3)
-	if SafeValue(near) and (near == true or near == 1) then return true end
+	-- ajout Hashiru : d'abord un objet temoin a la distance choisie (15 m par defaut,
+	-- comme GoodRange / LibRangeCheck). S'il ne repond pas : distance d'echange
+	-- (~11 m), duel (~10 m), puis la melee.
+	local profile = AL.S and AL.S()
+	local yards = tonumber(profile and profile.stealthRangeYards) or 15
+	if yards ~= 10 and yards ~= 15 and yards ~= 20 then yards = 15 end
+	local within = AL.TargetWithinYards and AL.TargetWithinYards(yards)
+	if within ~= nil then return within end
+	for _, index in ipairs({ 2, 3 }) do
+		local near = SafeCall(CheckInteractDistance, "target", index)
+		if SafeValue(near) and (near == true or near == 1) then return true end
+	end
 	local melee = SafeCall(AL.InRange, "Sinister Strike")
 	return SafeValue(melee) and melee == true
 end
@@ -819,6 +831,10 @@ end
 local function StealthOpener(s)
 	if not PlayerStealthed() then return nil end
 	if not StealthSetupAllowed(s, false) then return nil end
+	-- ajout Hashiru : Pick Pocket d'abord sur un humanoide, a l'arret seulement
+	local pp = AL.PickPocketStep and AL.PickPocketStep(s)
+	if pp == "hold" then return nil, "Stop moving to Pick Pocket" end
+	if pp then return pp, "pick pocket before the opener" end
 	for _, name in ipairs(PvEOpenerOrder(s)) do
 		local spell, poolReason = TryOpener(name, s)
 		if spell then return spell, "stealth opener" end
@@ -1335,6 +1351,13 @@ function M.NextSpell(s, inCombat, hostile)
 		AddAction("Expose Armor", tostring(cp) .. " cp", { finishGate, EnergyGate(energy, EnergyCost("Expose Armor", 25), "Expose Armor") })
 		AddAction(nil, "Pool energy for Expose Armor", { finishGate })
 	end
+	-- ajout Hashiru : a 5 points, plus rien ne se gagne : Eviscerate quelle que soit
+	-- la vie de la cible (eviscerateAtCap, actif par defaut). Sous 5 points, la regle
+	-- des 50 % ci-dessus reste.
+	if cp >= 5 and s.eviscerateAtCap ~= false and eviscerateAllowed and FinisherAvailable("Eviscerate") then
+		AddAction("Eviscerate", "5 cp: points capped", { EnergyGate(energy, EnergyCost("Eviscerate", 35), "Eviscerate") })
+		AddAction(nil, "Pool energy for Eviscerate"); return FinishDecision()
+	end
 	if cp >= 5 then
 		-- At the cap, Sinister Strike still deals damage while the target is
 		-- above the execute threshold. Its extra point is wasted, but holding
@@ -1420,12 +1443,15 @@ local M = {
 		subtletyDeathMark = true, subtletyDeathMarkHP = 50,
 		subtletyEviscerateCP = 4,
 		subtletyPremeditation = true, subtletyVanish = false,
+		subtletyOptIn = false, subtletyDeathMarkCP = 4, subtletySndLast = true,
 		subtletyPreparation = true, subtletyRacials = true,
 		combat = false,
 		combatAdrenalineRush = true,
 		combatAdrenalineEnergy = 60,
 		combatRacials = true,
 		stealth = true,
+		pickPocket = true,
+		eviscerateAtCap = true,
 		openerMode = "BACKSTAB",
 		builderMode = "SINISTER",
 		riposte = true,
@@ -1465,11 +1491,20 @@ function M.NormalizeBuild(s)
     -- v1.1.5 Leveling-only release: retire saved level-60 selections and
     -- keep the original finalized rotation active for every character.
     for _, key in ipairs({ "assassination", "subtlety", "combat" }) do s[key] = false end
+    -- ajout Hashiru : Subtlety (rotation de Fear, retenue pour la sortie) est
+    -- reactivable a la main via une cle dediee. Un ancien drapeau "subtlety"
+    -- sauvegarde ne la rallume donc jamais tout seul.
+    if s.subtletyOptIn == true then
+        s.subtlety, s.leveling = true, false
+        return "subtlety"
+    end
     s.leveling = true
     return "leveling"
 end
-function M.SetBuild(_, _, s)
+function M.SetBuild(key, enabled, s)
     s = s or AL.Profile("ROGUE")
+    if key == "leveling" and enabled == true then s.subtletyOptIn = false end
+    if key == "subtletyOptIn" and type(enabled) == "boolean" then s.subtletyOptIn = enabled end
     local selected = M.NormalizeBuild(s)
     if AL.UI and type(AL.UI.Repaint) == "function" then AL.UI.Repaint() end
     return selected
@@ -1680,8 +1715,18 @@ end
 -- The interact check is approximately ten yards, not melee range. It is only
 -- used outside combat to prepare Stealth; attacks require their own spell range.
 local function WithinStealthRange()
-	local near = SafeCall(CheckInteractDistance, "target", 3)
-	if SafeValue(near) and (near == true or near == 1) then return true end
+	-- ajout Hashiru : d'abord un objet temoin a la distance choisie (15 m par defaut,
+	-- comme GoodRange / LibRangeCheck). S'il ne repond pas : distance d'echange
+	-- (~11 m), duel (~10 m), puis la melee.
+	local profile = AL.S and AL.S()
+	local yards = tonumber(profile and profile.stealthRangeYards) or 15
+	if yards ~= 10 and yards ~= 15 and yards ~= 20 then yards = 15 end
+	local within = AL.TargetWithinYards and AL.TargetWithinYards(yards)
+	if within ~= nil then return within end
+	for _, index in ipairs({ 2, 3 }) do
+		local near = SafeCall(CheckInteractDistance, "target", index)
+		if SafeValue(near) and (near == true or near == 1) then return true end
+	end
 	local melee = SafeCall(AL.InRange, "Sinister Strike")
 	return SafeValue(melee) and melee == true
 end
@@ -2019,6 +2064,9 @@ end
 local function StealthOpener(s)
 	if not PlayerStealthed() then return nil end
 	if not StealthSetupAllowed(s) then return nil end
+	local pp = AL.PickPocketStep and AL.PickPocketStep(s)
+	if pp == "hold" then return nil, "Stop moving to Pick Pocket" end
+	if pp then return pp, "pick pocket before the opener" end
 	for _, name in ipairs(PvEOpenerOrder(s)) do
 		local spell, poolReason = TryOpener(name, s)
 		if spell then return spell, "stealth opener" end
@@ -2811,8 +2859,10 @@ end
 local function GhostlyFollowup(s, cp, energy)
 	if not s.subtletyGhostlyStrike or subGhostlyUntil <= GetTime() or cp >= 5 or openerBlocked then return false end
 	local choices = {}
-	if s.subtletyAmbush and MainHandIsDagger() == true then choices[#choices + 1] = "Ambush" end
+	-- ajout Hashiru : le guide Forever suit Ghostly Strike par Garrote (2 points
+	-- avec Initiative) ; Ambush reste le second choix une fois Garrote pose.
 	if not SubDot("Garrote") then choices[#choices + 1] = "Garrote" end
+	if s.subtletyAmbush and MainHandIsDagger() == true then choices[#choices + 1] = "Ambush" end
 	for _, name in ipairs(choices) do
 		if Ok(name) and SubReady(name) and InMeleeRange(name) and ReadablePositionalUsable(name) ~= false then
 			SubOffer(name, "Subtlety: Ghostly Strike follow-up", energy, name == "Garrote" and 50 or 60)
@@ -2839,6 +2889,11 @@ SubtletyRotation = function(s, inCombat, hostile, cp, energy, targetHP)
 	if not melee then AddAction(nil, "Approach target"); return FinishDecision() end
 	local burstGate = HealthGate("target", targetHP, SettingNumber(s, "burstMinTargetHP", 40, 0, 100), false)
 	if stealth then
+		if not inCombat then
+			local pp = AL.PickPocketStep and AL.PickPocketStep(s)
+			if pp == "hold" then AddAction(nil, "Stop moving to Pick Pocket"); return FinishDecision() end
+			if pp then AddAction(pp, "Subtlety: pick pocket before the opener"); return FinishDecision() end
+		end
 		if AL.burst and s.subtletyPremeditation and cp <= 3 then SubOffer("Premeditation", "Subtlety Burst: stealth combo points", energy, 0, { burstGate }) end
 		if s.subtletyAmbush and cp < 5 and not openerBlocked and MainHandIsDagger() == true and InMeleeRange("Ambush")
 			and ReadablePositionalUsable("Ambush") ~= false then
@@ -2858,7 +2913,10 @@ SubtletyRotation = function(s, inCombat, hostile, cp, energy, targetHP)
 	end
 	local snd = SubSndActive()
 	local maintainSnd = s.snd and cp >= 1 and not snd and Ok("Slice and Dice") and FinisherAvailable("Slice and Dice")
-	if maintainSnd then SubOffer("Slice and Dice", "Subtlety: missing player buff", energy, 25) end
+	-- ajout Hashiru : par defaut Slice and Dice passe apres Rupture et Death Mark
+	-- (guide Forever). subtletySndLast = false garde l'ordre d'origine de Fear.
+	local sndLast = s.subtletySndLast ~= false
+	if maintainSnd and not sndLast then SubOffer("Slice and Dice", "Subtlety: missing player buff", energy, 25) end
 
 	-- AoE branch: the reference has no area attack. A learned Blade Flurry
 	-- remains available for another talent arrangement, only with AoE On.
@@ -2887,7 +2945,7 @@ SubtletyRotation = function(s, inCombat, hostile, cp, energy, targetHP)
 			end
 		end
 	end
-	if maintainSnd then AddAction(nil, "Pool energy for Slice and Dice"); return FinishDecision() end
+	if maintainSnd and not sndLast then AddAction(nil, "Pool energy for Slice and Dice"); return FinishDecision() end
 	local finishPoints = EvisceratePoints() == 1 and SettingNumber(s, "subtletyEviscerateCP", 4, 1, 5) or 5
 	if cp >= EvisceratePoints() and Ok("Eviscerate") and FinisherAvailable("Eviscerate") then
 		local execute = HealthGate("target", targetHP, 50, true)
@@ -2912,11 +2970,22 @@ SubtletyRotation = function(s, inCombat, hostile, cp, energy, targetHP)
 	-- Death Mark is delayed by six seconds, so do not spend five points on it
 	-- for a target below the configured survival floor. Rupture stays ahead so
 	-- its doubled storage rate is present when the mark begins.
-	if s.subtletyDeathMark and cp >= 5 and (not remaining or remaining <= 0 or remaining > 6)
+	local deathMarkCP = SettingNumber(s, "subtletyDeathMarkCP", 4, 1, 5)
+	if s.subtletyDeathMark and cp >= deathMarkCP and (not remaining or remaining <= 0 or remaining > 6)
 		and Ok("Death Mark") and SubReady("Death Mark") and not SubDot("Death Mark") then
 		local healthGate = HealthGate("target", targetHP, SettingNumber(s, "subtletyDeathMarkHP", 50, 0, 100), false)
-		SubOffer("Death Mark", "Subtlety: five-point damage mark", energy, 25, { healthGate })
+		SubOffer("Death Mark", "Subtlety: " .. cp .. "-point damage mark", energy, 25, { healthGate })
 		AddAction(nil, "Pool energy for Death Mark", { healthGate })
+	end
+	-- Slice and Dice une fois les saignements et Death Mark en place : tant que
+	-- Rupture ou Death Mark (pret) manque, on construit des points pour eux.
+	local ruptureOwed = s.subtletyRupture and Ok("Rupture") and not SubDot("Rupture")
+		and (not remaining or remaining <= 0 or remaining > ruptureLife)
+	local markOwed = s.subtletyDeathMark and Ok("Death Mark") and SubReady("Death Mark")
+		and not SubDot("Death Mark") and (not remaining or remaining <= 0 or remaining > 6)
+	if maintainSnd and sndLast and not ruptureOwed and not markOwed then
+		SubOffer("Slice and Dice", "Subtlety: bleeds up, refresh Slice and Dice", energy, 25)
+		AddAction(nil, "Pool energy for Slice and Dice"); return FinishDecision()
 	end
 	if cp >= finishPoints and Ok("Eviscerate") and FinisherAvailable("Eviscerate") then
 		SubOffer("Eviscerate", "Subtlety: damage finisher", energy, 35)
@@ -2928,7 +2997,15 @@ SubtletyRotation = function(s, inCombat, hostile, cp, energy, targetHP)
 		AddAction(nil, "Pool energy for Expose Armor"); return FinishDecision()
 	end
 	if cp >= 5 then AddAction(nil, "Subtlety: waiting for an enabled finisher"); return FinishDecision() end
-	if s.shank and SubReady("Shank") and ShankEligible() and InMeleeRange("Shank") then
+	-- ajout Hashiru : guide Forever = Premeditation au recharge (+2 points).
+	-- Hors Stealth on exige un "utilisable" lisible du client : si Forever le
+	-- refuse hors Stealth, il n'est simplement jamais propose.
+	if s.subtletyPremeditation and not stealth and cp <= 3 and SubReady("Premeditation")
+		and ReadablePositionalUsable("Premeditation") == true then
+		AddAction("Premeditation", "Subtlety: on cooldown, +2 combo points"); return FinishDecision()
+	end
+	-- 0-3 points seulement : Boot Knife peut ajouter des points (guide Forever)
+	if s.shank and cp <= 3 and SubReady("Shank") and ShankEligible() and InMeleeRange("Shank") then
 		SubOffer("Shank", "Subtlety: energy-generating strike", energy, 5)
 		AddAction(nil, "Pool energy for Shank"); return FinishDecision()
 	end
