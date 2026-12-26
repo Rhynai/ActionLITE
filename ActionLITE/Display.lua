@@ -741,6 +741,26 @@ end
 -- One row is visible for each client-evaluated combination of HP/energy
 -- intervals. Parent alpha supplies AND without arithmetic on protected values.
 local rogueVisualRows = {}
+-- ajout Hashiru : icone d'un sort conseille, jamais l'icone idle/attente. Si la
+-- texture du sort appris n'est pas lisible, on prend celle du rang 1 de la liste
+-- de la classe, puis le point d'interrogation. Avant, une bande "Volley" sans
+-- texture affichait l'icone d'attente alors que la barre s'allumait sur Volley.
+local function SuggestedIcon(spell)
+	local tex = AL.IconFor(spell) or AL.SpellTexture(spell)
+	if tex then return tex end
+	local rotation = AL.rotations and AL.rotations[AL.playerClass]
+	for _, entry in ipairs(rotation and rotation.spells or {}) do
+		if entry[2] == spell and type(entry[1]) == "number" and entry[1] > 0 then
+			local reader = (C_Spell and C_Spell.GetSpellTexture) or GetSpellTexture
+			local ok, t = pcall(reader, entry[1])
+			if ok and t and not (issecretvalue and issecretvalue(t)) then return t end
+			break
+		end
+	end
+	return "Interface\\Icons\\INV_Misc_QuestionMark"
+end
+AL.SuggestedIcon = SuggestedIcon
+
 local function RogueVisualRow(index, parent, small)
 	local pair = rogueVisualRows[index]
 	if not pair then pair = {}; rogueVisualRows[index] = pair end
@@ -835,7 +855,7 @@ local function UpdateRogueSecretVisual(spell, reason)
 		-- combat alors que /al why disait "none (Ready)". Meme regle pour toutes.
 		local idle = decision.idle or (not decision.spell
 			and (decision.reason == "Ready" or decision.reason == "No target"))
-		local texture = decision.spell and (AL.IconFor(decision.spell) or AL.SpellTexture(decision.spell))
+		local texture = decision.spell and SuggestedIcon(decision.spell)
 			or idle and idleIcon or "Interface\\Icons\\INV_Stone_WeightStone_07"
 		local r, g, b = 1, 1, 1
 		if decision.spell and not AL.S().norange and AL.InRange(decision.spell) == false then r, g, b = 1, 0.25, 0.25 end
@@ -899,7 +919,7 @@ driver:SetScript("OnUpdate", function(_, dt)
 	AL.lastSuggestion = spell
 	local tex, r, g, b = nil, 1, 1, 1
 	if spell then
-		tex = AL.IconFor(spell) or AL.SpellTexture(spell) or "Interface\\Icons\\INV_Misc_QuestionMark"
+		tex = SuggestedIcon(spell)
 		if not AL.S().norange and AL.InRange(spell) == false then r, g, b = 1, 0.25, 0.25 end
 	elseif reason == "Channeling" then
 		tex = poolingIcon
